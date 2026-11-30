@@ -4,10 +4,11 @@
 #
 #   utils/check_image_public.sh mrsixw/fake-github 1.4.0
 #
-# A new GHCR package can start out private, and there is no API to change
-# that: it is a one-time switch in the package's settings. The release job
-# runs this before creating the release, so a release whose images consumers
-# cannot pull is never announced.
+# fake-github came out public on its first push from this repo's workflow,
+# but that is not guaranteed, and a package created another way, such as a
+# manual push, can start out private, with no API to change it. The release job runs this before
+# creating the release, so a release whose images consumers cannot pull is
+# never announced.
 
 set -euo pipefail
 
