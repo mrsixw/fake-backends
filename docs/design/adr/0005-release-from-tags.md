@@ -27,7 +27,7 @@ fake-backends has no version file to keep current. Its products are images, and 
 ## Consequences
 
 - **A new image has, so far, been public from its first push.** On v0.1.0, fake-github was pushed by this workflow's own token, and GHCR linked the package to this public repository and made it public, with no change to its settings. That is one observation, not a guarantee, so the release still checks that each image can be pulled without logging in. If one cannot be pulled, the release stops before announcing anything and prints the package's settings link. Make it public there and re-run the job.
-- fake-backends needs no `GH_TOKEN` secret. Its entry in terraform-github's `gh_token_secret_repos` can go.
+- Releasing needs no `GH_TOKEN`. The conformance check uses it instead, only to read public GitHub data, because `GET /user` refuses a workflow's own token. So fake-backends stays in terraform-github's `gh_token_secret_repos`.
 - `pyproject.toml` keeps `version = "0.0.0"`. The server is never published to PyPI. The test helper takes its version from the same tags through hatch-vcs, and consumers install it from a tag.
 - A release cut while no backend is marked `published` in the registry would have no images, so the workflow skips the release entirely until the first fake ships.
 - A failed release after the images are pushed leaves images without a release. They are tagged with a version that has no git tag yet, and the re-run overwrites them with the same version.
