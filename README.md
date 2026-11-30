@@ -164,7 +164,7 @@ The image listens on port 8080, runs as an unprivileged user and has a `HEALTHCH
 
 Every merge to `main` releases. git-mkver computes the version from the tags and the Conventional Commit messages since the last one, and every pull request's `version` check shows what its merge would release.
 
-A release pushes each published image to `ghcr.io/mrsixw/<image>:<version>` for `linux/amd64` and `linux/arm64`, then creates the tag and a GitHub release listing each image's digest. Pin images by that digest. The first release of a new image stops until its GHCR package is made public, a one-time switch in the package's settings. Nothing is pushed outside a release, and no version commit is pushed to `main`: see [ADR 0005](docs/design/adr/0005-release-from-tags.md).
+A release pushes each published image to `ghcr.io/mrsixw/<image>:<version>` for `linux/amd64` and `linux/arm64`, then creates the tag and a GitHub release listing each image's digest. Pin images by that digest. So far, a new image's GHCR package has been public from its first push. The release checks that every image can be pulled without logging in, and stops before announcing anything if one cannot. Nothing is pushed outside a release, and no version commit is pushed to `main`: see [ADR 0005](docs/design/adr/0005-release-from-tags.md).
 
 ## Conformance
 
