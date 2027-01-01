@@ -47,7 +47,7 @@ class Probe:
     # A GraphQL document, POSTed to the GraphQL endpoint instead of a GET.
     query: str | None = None
     variables: dict[str, Any] = field(default_factory=dict)
-    # Headers whose presence must agree.
+    # Headers whose presence must agree, and for Link the pages it links to.
     headers: tuple[str, ...] = ()
     # A Jenkins probe of plain text rather than JSON.
     text: bool = False
@@ -93,6 +93,23 @@ GITHUB_PROBES = [
         "/search/issues",
         {"q": f"repo:{FULL} is:pr", "sort": "created", "order": "asc"},
         headers=RATE_HEADERS,
+    ),
+    # The fixture's 8 pull requests make three pages of 3. Each page has
+    # different links: no "first" on page 1, no "last" on page 3.
+    *(
+        Probe(
+            f"search issues page {page}",
+            "/search/issues",
+            {
+                "q": f"repo:{FULL} is:pr",
+                "sort": "created",
+                "order": "asc",
+                "per_page": 3,
+                "page": page,
+            },
+            headers=("Link",),
+        )
+        for page in (1, 2, 3)
     ),
     Probe("list issues", f"/repos/{FULL}/issues", {"state": "all", "per_page": 100}),
     Probe(

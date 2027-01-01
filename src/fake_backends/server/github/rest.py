@@ -111,38 +111,46 @@ def _page_args(request: Request) -> tuple[int, int] | JSONResponse:
 
 
 def _link_header(request: Request, page: int, last: int) -> str | None:
+    """The links GitHub sends from ``page`` when ``last`` is the final page.
+
+    As on GitHub, the first page has no "prev" or "first", and the final page
+    no "next" or "last". A page past the end links back to the final one.
+    """
+    targets = []
+    if page > _FIRST_PAGE:
+        targets.append(("prev", min(page - 1, last)))
+    if page < last:
+        targets.append(("next", page + 1))
+    if page != last:
+        targets.append(("last", last))
+    if page > _FIRST_PAGE:
+        targets.append(("first", _FIRST_PAGE))
     links = []
-    for rel, number in (
-        ("prev", page - 1),
-        ("next", page + 1),
-        ("first", 1),
-        ("last", last),
-    ):
-        if rel == "prev" and page <= _FIRST_PAGE:
-            continue
-        if rel == "next" and page >= last:
-            continue
-        if rel in {"first", "last"} and last <= _FIRST_PAGE:
-            continue
+    for rel, number in targets:
         query = dict(request.query_params)
         query["page"] = str(number)
         links.append(f'<{request.url.replace(query=urlencode(query))}>; rel="{rel}"')
     return ", ".join(links) or None
 
 
-def _paged(
-    request: Request, items: list[Any], status: HTTPStatus = HTTPStatus.OK
-) -> Response:
+def _linked(
+    request: Request, body: Any, page: int, per_page: int, total: int
+) -> JSONResponse:
+    """``body``, one page of ``total`` items, with links to the other pages."""
+    response = JSONResponse(body)
+    link = _link_header(request, page, max(math.ceil(total / per_page), _FIRST_PAGE))
+    if link:
+        response.headers["Link"] = link
+    return response
+
+
+def _paged(request: Request, items: list[Any]) -> Response:
     args = _page_args(request)
     if isinstance(args, JSONResponse):
         return args
     per_page, page = args
     start = (page - 1) * per_page
-    response = JSONResponse(items[start : start + per_page], status_code=status)
-    link = _link_header(request, page, max(math.ceil(len(items) / per_page), 1))
-    if link:
-        response.headers["Link"] = link
-    return response
+    return _linked(request, items[start : start + per_page], page, per_page, len(items))
 
 
 # --- endpoints -------------------------------------------------------------
@@ -205,12 +213,21 @@ async def _check_runs(request: Request) -> Response:
         return _error(
             HTTPStatus.UNPROCESSABLE_ENTITY, f"No commit found for SHA: {ref}"
         )
+    args = _page_args(request)
+    if isinstance(args, JSONResponse):
+        return args
+    per_page, page = args
     runs = [run for p in pulls for run in p.check_runs]
-    return JSONResponse(
-        shapes.check_runs(
-            _state(request), _urls(request), repo, pulls[0].head_sha, runs
-        )
+    start = (page - 1) * per_page
+    body = shapes.check_runs(
+        _state(request),
+        _urls(request),
+        repo,
+        pulls[0].head_sha,
+        runs[start : start + per_page],
+        total=len(runs),
     )
+    return _linked(request, body, page, per_page, len(runs))
 
 
 async def _status(request: Request) -> Response:
@@ -253,16 +270,16 @@ async def _search_issues(request: Request) -> Response:
     except SearchError as exc:
         return _error(HTTPStatus.UNPROCESSABLE_ENTITY, str(exc))
     start = (page - 1) * per_page
-    window = hits[:RESULT_CAP][start : start + per_page]
-    return JSONResponse(
-        {
-            "total_count": len(hits),
-            "incomplete_results": False,
-            # The fake matches words literally, which is GitHub's lexical search.
-            "search_type": "lexical",
-            "items": [shapes.search_item(state, urls, h.repo, h.item) for h in window],
-        }
-    )
+    reachable = hits[:RESULT_CAP]
+    window = reachable[start : start + per_page]
+    body = {
+        "total_count": len(hits),
+        "incomplete_results": False,
+        # The fake matches words literally, which is GitHub's lexical search.
+        "search_type": "lexical",
+        "items": [shapes.search_item(state, urls, h.repo, h.item) for h in window],
+    }
+    return _linked(request, body, page, per_page, len(reachable))
 
 
 def _item_of(request: Request) -> tuple[Repo, Pull | Issue] | None:

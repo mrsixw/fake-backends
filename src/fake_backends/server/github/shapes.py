@@ -397,11 +397,18 @@ def _app(state: GitHubState, urls: Urls) -> dict[str, Any]:
 
 
 def check_runs(
-    state: GitHubState, urls: Urls, repo: Repo, sha: str, runs: list[CheckRun]
+    state: GitHubState,
+    urls: Urls,
+    repo: Repo,
+    sha: str,
+    runs: list[CheckRun],
+    *,
+    total: int,
 ) -> dict[str, Any]:
+    """One page of a commit's check runs, out of ``total``."""
     api = f"{urls.api}/repos/{repo.full_name}"
     return {
-        "total_count": len(runs),
+        "total_count": total,
         "check_runs": [
             {
                 "id": run.id,
