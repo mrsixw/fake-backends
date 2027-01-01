@@ -13,6 +13,9 @@ fields a seed fixes, such as titles, states and counts. Lists are compared in
 order on purpose: order is part of an API, and the check caught Jenkins
 listing jobs by name where fake-jenkins kept seed order.
 
+Headers are compared by presence, where a request names them. A ``Link`` header
+must also link to the same pages.
+
 Paths are dotted, ``[]`` for list items: ``head.repo.owner.login``,
 ``labels[].name``. A pattern may use ``*`` for one segment and ``**`` for any
 run of segments, so ``**.created_at`` matches every ``created_at``.
@@ -30,6 +33,8 @@ __all__ = ["Difference", "Rules", "Sample", "compare", "shape"]
 LIST_ITEM = "[]"
 # The path of the body itself, so a text body that turns into JSON is caught.
 BODY = "(body)"
+# The one header whose content is compared, through Sample.links.
+LINK_HEADER = "link"
 _TYPES = (
     (bool, "boolean"),
     (int, "number"),
@@ -129,11 +134,14 @@ class Rules:
 
 @dataclass(frozen=True)
 class Sample:
-    """One response: its status, the headers worth comparing, and its body."""
+    """One response: its status, header names, body and paging links."""
 
     status: int
     headers: frozenset[str]
     body: Any
+    # The page each rel of the Link header points at. The URLs themselves
+    # differ by host.
+    links: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -169,6 +177,14 @@ def compare(
         if (name.lower() in real.headers) != (name.lower() in fake.headers):
             where = "real only" if name.lower() in real.headers else "fake only"
             found.append(Difference(f"(header) {name}", where))
+        elif name.lower() == LINK_HEADER and real.links != fake.links:
+            found.append(
+                Difference(
+                    f"(header) {name}",
+                    f"real pages {_sorted(real.links)}, "
+                    f"fake pages {_sorted(fake.links)}",
+                )
+            )
 
     real_shape, fake_shape = shape(real.body), shape(fake.body)
     for path in sorted(real_shape.keys() - fake_shape.keys()):
@@ -199,6 +215,10 @@ def compare(
                 Difference(path, f"real {real_values!r}, fake {fake_values!r}")
             )
     return found
+
+
+def _sorted(links: Mapping[str, str]) -> dict[str, str]:
+    return dict(sorted(links.items()))
 
 
 def _types(kinds: set[str]) -> str:

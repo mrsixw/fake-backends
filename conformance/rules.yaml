@@ -57,7 +57,13 @@ github:
     check runs:
       values: [total_count]
     search issues:
-      values: [total_count, "items[].number", "items[].title", "items[].state"]
+      values: &search_values [total_count, "items[].number", "items[].title", "items[].state"]
+    search issues page 1:
+      values: *search_values
+    search issues page 2:
+      values: *search_values
+    search issues page 3:
+      values: *search_values
     list issues:
       values: ["[].number", "[].title", "[].state", "[].labels[].name"]
     graphql search:

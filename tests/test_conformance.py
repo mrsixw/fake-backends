@@ -4,11 +4,11 @@ import pytest
 
 from conformance.compare import Rules, Sample, compare, shape
 from conformance.probes import GITHUB_PROBES, JENKINS_PROBES
-from conformance.run import RULES_FILE, rules_for
+from conformance.run import RULES_FILE, link_pages, rules_for
 
 
-def _sample(body, status=200, headers=()):
-    return Sample(status, frozenset(h.lower() for h in headers), body)
+def _sample(body, status=200, headers=(), links=None):
+    return Sample(status, frozenset(h.lower() for h in headers), body, links or {})
 
 
 def _problems(real, fake, rules=None, headers=()):
@@ -62,6 +62,32 @@ def test_status_and_header_presence_are_compared():
         "`(status)`: real 200, fake 404",
         "`(header) X-RateLimit-Used`: real only",
     ]
+
+
+def test_links_are_compared_where_the_link_header_is():
+    real = {"body": {}, "headers": ["Link"], "links": {"next": "2", "last": "3"}}
+    fake = {"body": {}, "headers": ["Link"], "links": {"next": "2", "first": "1"}}
+    assert _problems(real, fake) == []
+    assert _problems(real, real, headers=["Link"]) == []
+    assert _problems(real, fake, headers=["Link"]) == [
+        "`(header) Link`: real pages {'last': '3', 'next': '2'}, "
+        "fake pages {'first': '1', 'next': '2'}"
+    ]
+
+
+def test_a_missing_link_header_is_reported_once():
+    real = {"body": {}, "headers": ["Link"], "links": {"next": "2"}}
+    assert _problems(real, {"body": {}}, headers=["Link"]) == [
+        "`(header) Link`: real only"
+    ]
+
+
+def test_link_pages_are_read_from_each_url():
+    links = {
+        "next": {"url": "https://api.github.com/search/issues?q=a&page=2"},
+        "last": {"url": "https://api.github.com/search/issues?q=a&per_page=1&page=8"},
+    }
+    assert link_pages(links) == {"next": "2", "last": "8"}
 
 
 def test_not_modelled_fields_may_be_missing():

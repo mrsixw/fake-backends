@@ -1,5 +1,7 @@
 """fake-github's REST endpoints, each checked against GitHub's OpenAPI schema."""
 
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 import requests
 
@@ -34,6 +36,14 @@ def _valid(operation, response, status=200):
     body = response.json()
     assert schema_errors(operation, body) == []
     return body
+
+
+def _pages(response):
+    """The page each rel of the Link header points at."""
+    return {
+        rel: int(parse_qs(urlsplit(link["url"]).query)["page"][0])
+        for rel, link in response.links.items()
+    }
 
 
 def test_user(api):
@@ -82,7 +92,7 @@ def test_reviews_page_by_number(api):
         "GET", f"{REPO_PATH}/pulls/1/reviews", params={"per_page": 1, "page": 2}
     )
     assert [r["user"]["login"] for r in second.json()] == ["carol"]
-    assert 'rel="prev"' in second.headers["Link"]
+    assert _pages(second) == {"prev": 1, "first": 1}
 
 
 def test_branch_protection(api):
@@ -119,6 +129,24 @@ def test_check_runs(api):
     }
 
 
+def test_check_runs_page_by_number(api):
+    path = f"{REPO_PATH}/commits/{_head(api)}/check-runs"
+    first = api("GET", path, params={"per_page": 1})
+    body = _valid("GET /repos/{owner}/{repo}/commits/{ref}/check-runs 200", first)
+    assert body["total_count"] == 2
+    assert [r["name"] for r in body["check_runs"]] == ["test"]
+    assert _pages(first) == {"next": 2, "last": 2}
+    second = requests.get(first.links["next"]["url"], headers=first.request.headers)
+    assert second.json()["total_count"] == 2
+    assert [r["name"] for r in second.json()["check_runs"]] == ["lint"]
+    assert _pages(second) == {"prev": 1, "first": 1}
+
+
+def test_a_single_page_of_check_runs_has_no_links(api):
+    response = api("GET", f"{REPO_PATH}/commits/{_head(api)}/check-runs")
+    assert "Link" not in response.headers
+
+
 def test_combined_status(api):
     body = _valid(
         "GET /repos/{owner}/{repo}/commits/{ref}/status 200",
@@ -149,6 +177,39 @@ def test_search_pages_by_number(api):
     body = _valid("GET /search/issues 200", api("GET", "/search/issues", params=params))
     assert body["total_count"] == 4
     assert len(body["items"]) == 2
+
+
+@pytest.mark.parametrize(
+    ("page", "expected"),
+    [
+        (1, {"next": 2, "last": 4}),
+        (2, {"prev": 1, "next": 3, "last": 4, "first": 1}),
+        (4, {"prev": 3, "first": 1}),
+        # Past the end, GitHub's "prev" is the last page that has results.
+        (9, {"prev": 4, "last": 4, "first": 1}),
+    ],
+)
+def test_search_links(api, page, expected):
+    """Each page's links, as real GitHub sends them."""
+    params = {"q": f"org:{ORG} is:pr archived:false", "per_page": 1, "page": page}
+    assert _pages(api("GET", "/search/issues", params=params)) == expected
+
+
+def test_following_search_links_finds_every_result(api):
+    query = f"org:{ORG} is:pr archived:false"
+    response = api("GET", "/search/issues", params={"q": query, "per_page": 3})
+    numbers = [i["number"] for i in response.json()["items"]]
+    while "next" in response.links:
+        response = requests.get(
+            response.links["next"]["url"], headers=response.request.headers
+        )
+        numbers += [i["number"] for i in response.json()["items"]]
+    assert sorted(numbers) == [1, 2, 3, 4]
+
+
+def test_a_single_page_of_search_results_has_no_links(api):
+    response = api("GET", "/search/issues", params={"q": f"org:{ORG} is:pr"})
+    assert "Link" not in response.headers
 
 
 def test_search_needs_a_query(api):

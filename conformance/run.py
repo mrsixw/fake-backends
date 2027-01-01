@@ -18,8 +18,10 @@ import argparse
 import base64
 import os
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import requests
 import yaml
@@ -27,7 +29,7 @@ import yaml
 from conformance.compare import Difference, Rules, Sample, compare
 from conformance.probes import GITHUB_PROBES, JENKINS_PROBES, Probe
 
-__all__ = ["Target", "main", "rules_for", "sample"]
+__all__ = ["Target", "link_pages", "main", "rules_for", "sample"]
 
 RULES_FILE = Path(__file__).parent / "rules.yaml"
 GITHUB_API = "https://api.github.com"
@@ -52,6 +54,14 @@ class Target:
         self.session.headers.update(headers)
 
 
+def link_pages(links: Mapping[str, Mapping[str, str]]) -> dict[str, str]:
+    """The ``page`` each of a response's links (``response.links``) asks for."""
+    return {
+        rel: parse_qs(urlsplit(link["url"]).query).get("page", [""])[0]
+        for rel, link in links.items()
+    }
+
+
 def sample(target: Target, probe: Probe) -> Sample:
     if probe.query is not None:
         response = target.session.post(
@@ -73,7 +83,10 @@ def sample(target: Target, probe: Probe) -> Sample:
         except ValueError:
             body = None  # an HTML error page: compare its status alone
     return Sample(
-        response.status_code, frozenset(k.lower() for k in response.headers), body
+        response.status_code,
+        frozenset(k.lower() for k in response.headers),
+        body,
+        link_pages(response.links),
     )
 
 

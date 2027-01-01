@@ -171,6 +171,12 @@ def test_only_the_first_thousand_results_are_retrievable(base_url, auth, seed):
         f"{base_url}/search/issues",
         params={"q": f"org:{ORG}", "per_page": 100, "page": 10},
         headers=auth,
-    ).json()
-    assert last["total_count"] == 1001
-    assert len(last["items"]) == 100
+    )
+    assert last.json()["total_count"] == 1001
+    assert len(last.json()["items"]) == 100
+    assert set(last.links) == {"prev", "first"}
+    # 30 does not divide 1000: GitHub's last page is then the 34th.
+    first = requests.get(
+        f"{base_url}/search/issues", params={"q": f"org:{ORG}"}, headers=auth
+    )
+    assert first.links["last"]["url"].endswith("page=34")

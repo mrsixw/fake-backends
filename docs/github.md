@@ -37,8 +37,8 @@ Queries run on graphql-core against [`schema.graphql`](../src/fake_backends/serv
 | `GET /repos/{o}/{r}/pulls/{n}` | |
 | `GET /repos/{o}/{r}/pulls/{n}/reviews` | Page-number paging with a `Link` header |
 | `GET /repos/{o}/{r}/branches/{b}/protection/required_pull_request_reviews` | `404 Branch not protected` unless the seed protects the branch |
-| `GET /repos/{o}/{r}/commits/{ref}/check-runs` and `/status` | `ref` is a PR's head SHA or branch; anything else is a `422` |
-| `GET /search/issues` | `q`, `sort`, `order`, `per_page`, `page`. Past the first 1000 results is a `422`. |
+| `GET /repos/{o}/{r}/commits/{ref}/check-runs` and `/status` | `ref` is a PR's head SHA or branch; anything else is a `422`. `check-runs` pages by number with a `Link` header. |
+| `GET /search/issues` | `q`, `sort`, `order`, `per_page`, `page`. Pages by number with a `Link` header. Past the first 1000 results is a `422`, and no link leads there. |
 | `GET` and `POST /repos/{o}/{r}/issues` | The list includes pull requests, as GitHub's does |
 | `GET` and `PATCH /repos/{o}/{r}/issues/{n}` | A pull request read this way carries `pull_request`, which grind refuses |
 | `GET` and `POST /repos/{o}/{r}/issues/{n}/comments` | |
@@ -144,6 +144,7 @@ rate_limits:
 ## Known differences from GitHub
 
 - **Search:** only lexical, the subset above. GitHub's best-match ranking becomes newest first.
+- **Issue list links:** GitHub pages `GET /repos/{o}/{r}/issues` by cursor, so its `Link` header has only `prev` and `next`, each with an `after` or `before` parameter. The fake pages it by number, like its other lists.
 - **Pull request comments:** comments on a pull request's conversation are not modelled. Its `comments` count comes from the seed.
 - **Unauthenticated calls:** only the two release calls work without a token. GitHub also serves public data anonymously, at 60 requests an hour.
 - **GraphQL cost:** a flat one point per query (see Rate limits).
