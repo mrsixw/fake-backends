@@ -44,6 +44,14 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.0
       - run: make helper-test HELPER_PYTHON=${{ matrix.python }}
 
+  # The helper as PyPI gets it: built, checked and installed.
+  helper-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: make helper-build
+
   # The release scripts, against a throwaway repo and the pinned git-mkver.
   bats:
     runs-on: ubuntu-latest
@@ -114,7 +122,7 @@ jobs:
 
   plan:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: [lint, test, helper, bats, matrix, image]
+    needs: [lint, test, helper, helper-build, bats, matrix, image]
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.next.outputs.version }}
@@ -187,6 +195,36 @@ jobs:
           for file in digests/*; do
             utils/check_image_public.sh "${{ github.repository_owner }}/$(basename "${file}")" "${{ needs.plan.outputs.version }}"
           done
+      # Built before the release is announced, so a broken build stops it. HEAD
+      # has no tag yet, so the build is told its version.
+      - uses: astral-sh/setup-uv@v10.4.0
+      - run: make helper-build VERSION="${{ needs.plan.outputs.version }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: helper
+          path: |
+            helper/dist/*.whl
+            helper/dist/*.tar.gz
+          if-no-files-found: error
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: utils/create_release.sh "${{ needs.plan.outputs.version }}" digests
+
+  # Uploads the helper the release job built. PyPI trusts this workflow and
+  # environment by name, so there is no token: renaming either breaks it. Kept
+  # apart so that nothing else can ask PyPI for access, and so that it can be
+  # re-run alone if it fails. See docs/design/adr/0007-helper-on-pypi.md.
+  pypi:
+    needs: release
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/fake-backends-testing/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: helper
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@v1.14.3

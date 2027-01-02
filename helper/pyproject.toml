@@ -4,6 +4,9 @@ dynamic = ["version"]
 description = "pytest fixtures and a control-API client for the fake-backends images"
 readme = "README.md"
 license = "MIT"
+# A copy of the repository's, because a package can only include its own files.
+license-files = ["LICENSE"]
+authors = [{ name = "Steve Williams" }]
 # The consumers' test environments, not the servers', set this floor. It must
 # not rise past the oldest consumer's Python: see docs/design/adr/0003.
 requires-python = ">=3.11"
@@ -12,6 +15,10 @@ dependencies = [
     # installs into the consumers' environments, which lock pytest 9.0 to 9.1.
     "pytest>=9.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/mrsixw/fake-backends"
+Issues = "https://github.com/mrsixw/fake-backends/issues"
 
 # Loaded by pytest as soon as the helper is installed, before any conftest.py,
 # so consumers need no pytest_plugins line. It only defines a lazy session
